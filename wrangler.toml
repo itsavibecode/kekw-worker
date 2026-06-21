@@ -3,12 +3,13 @@ main = "src/index.js"
 compatibility_date = "2026-04-29"
 account_id = "fe16eca54c10fce5169f5b8c6d5d640b"  # sevendwarfs (personal); shared with usage-worker / stocks-worker / moddeck-worker
 
-# Public Kick app Client ID — moddeck's app, reused for KEKWClips (Path B).
-# When/if we register a separate KEKWClips Kick app, swap this and run
-# `wrangler secret put KICK_CLIENT_SECRET` again. Token storage is in a
-# separate KV namespace from moddeck so the migration is clean.
+# OAuth endpoints (/auth/kick/*, /chat/say) are dormant — see README "Login deferred".
+# Kick dev limits 2 apps per account; both slots are currently taken (Moddeck, botbookhockeys).
+# When a slot opens, register a KEKWClips app and fill in KICK_CLIENT_ID below + run
+# `wrangler secret put KICK_CLIENT_SECRET`. Until then the channel-proxy endpoints
+# (/health, /channel) work fine without these.
 [vars]
-KICK_CLIENT_ID    = "01KTFN1XEM335BE7QAKXD15G0H"
+KICK_CLIENT_ID    = ""
 KICK_REDIRECT_URI = "https://kekw-worker.sevendwarfs.workers.dev/auth/kick/callback"
 APP_RETURN_URL    = "https://itsavibecode.github.io/kekw/"
 
@@ -17,5 +18,5 @@ APP_RETURN_URL    = "https://itsavibecode.github.io/kekw/"
 binding = "KEKW_TOKENS"
 id      = "REPLACE_AFTER_wrangler_kv_namespace_create"
 
-# Secrets (NOT in this file — set with `wrangler secret put`):
-#   KICK_CLIENT_SECRET   — paste the value from moddeck-worker's secret store
+# Secrets (NOT in this file — set with `wrangler secret put` when OAuth is ready):
+#   KICK_CLIENT_SECRET   — paste from the registered KEKWClips Kick app

@@ -1,11 +1,11 @@
 # kekw-worker
 
-Cloudflare Worker for [KEKWClips](https://github.com/itsavibecode/kekw). Two jobs:
+Cloudflare Worker for [KEKWClips](https://github.com/itsavibecode/kekw). Two jobs, **only one of which ships in v0.1.x**:
 
-1. **CORS proxy** for Kick's channel-info endpoint. The browser can't call `kick.com/api/v2/channels/{slug}` directly — the worker fetches server-side and caches results in KV for 60s.
-2. **Optional Login-with-Kick** (PKCE OAuth) so KEKWClips' AUTO-CLIP can fire `!clip 60` in chat without the user pasting an OAuth token from DevTools.
+1. **CORS proxy** for Kick's channel-info endpoint (✅ active). The browser can't call `kick.com/api/v2/channels/{slug}` directly — the worker fetches server-side and caches results in KV for 60s. Replaces the rotating 5-proxy fallback in the KEKWClips site.
+2. **Login-with-Kick** PKCE OAuth (🟡 code present, endpoints dormant) — for one-click AUTO-CLIP without DevTools paste. Requires its own Kick dev app, but the account is currently at the 2-app limit (Moddeck + botbookhockeys/empirex). Endpoints sit unused until a slot opens or another approach is chosen. AUTO-CLIP keeps using the existing DevTools-paste path in the meantime.
 
-The KEKWClips site continues to work anonymously without this worker. Login is opt-in. Anonymous users get the same KEKW-spike detection, highlight log, exports, and viewer-clip search they have today.
+The KEKWClips site works anonymously without this worker at all — the worker is purely an upgrade.
 
 ---
 
@@ -25,18 +25,9 @@ The KEKWClips site continues to work anonymously without this worker. Login is o
 
 ## Setup (one-time, on your end)
 
-The user-side steps are kept deliberately small because moddeck-worker already paved this road.
+Only 2 steps for the channel-proxy build. The Login-with-Kick steps are skipped until a Kick app slot frees up — see [Login deferred](#login-deferred) below.
 
-### 1. Add a second redirect URI to the existing moddeck Kick app
-
-- Go to https://dev.kick.com → log in → **My Apps** → **Moddeck**
-- Add this Redirect URI alongside the existing one:
-  ```
-  https://kekw-worker.sevendwarfs.workers.dev/auth/kick/callback
-  ```
-- Save. (Don't change anything else — the Client ID, secret, and scopes stay the same.)
-
-### 2. Create the KV namespace
+### 1. Create the KV namespace
 
 In PowerShell from this folder:
 
@@ -51,17 +42,7 @@ It prints something like:
 
 Paste that `id` into `wrangler.toml` in place of `REPLACE_AFTER_wrangler_kv_namespace_create`.
 
-### 3. Set the Client Secret
-
-Same value you used for `moddeck-worker`:
-
-```powershell
-wrangler secret put KICK_CLIENT_SECRET
-```
-
-Paste the secret into the terminal prompt. (Never paste secrets into chat with Claude — use this command.)
-
-### 4. First deploy
+### 2. First deploy
 
 ```powershell
 wrangler deploy
@@ -71,9 +52,31 @@ This provisions `https://kekw-worker.sevendwarfs.workers.dev`. Verify it works:
 
 ```powershell
 curl https://kekw-worker.sevendwarfs.workers.dev/health
+curl "https://kekw-worker.sevendwarfs.workers.dev/channel?slug=ac7ionman"
 ```
 
-Expected response: `{"ok":true,"version":"0.1.0","kv_bound":true,"client_id_set":true,"client_secret_set":true,...}`
+Expected `/health` response: `{"ok":true,"version":"0.1.0","kv_bound":true,...,"client_secret_set":false,...}`. The `client_secret_set: false` is expected — OAuth isn't wired yet.
+
+---
+
+## Login deferred
+
+The OAuth code in `src/index.js` (`/auth/kick/*`, `/chat/say`) is fully written and tested-by-inspection, but blocked on infrastructure: **dev.kick.com limits 2 apps per account**, and both slots are currently used:
+
+- **Moddeck** — moddeck-worker
+- **botbookhockeys** — empirex
+
+Sharing one of those existing apps would require routing through that app's single Redirect URI — Kick's dev portal appears to only allow one URI per app, so this isn't an option.
+
+**Resume Login work when any of these happens:**
+- A Kick app slot opens up (e.g., empirex/botbookhockeys is decommissioned or migrated)
+- Kick raises the app-per-account limit
+- A separate Kick account becomes worthwhile (added identity / brand concerns)
+- We commit to a multiplexing OAuth dispatcher (one app for all sevendwarfs products, routing by state parameter) — non-trivial
+
+When that happens: register the app, set `KICK_CLIENT_ID` in `wrangler.toml`, run `wrangler secret put KICK_CLIENT_SECRET`, redeploy. The endpoint code is already there.
+
+For now, **AUTO-CLIP keeps using the DevTools-paste path** documented in the v0.18 OAuth ? HELP modal on the site. Not pretty, but functional and unchanged from current behavior.
 
 ---
 
@@ -99,19 +102,6 @@ Expected response: `{"ok":true,"version":"0.1.0","kv_bound":true,"client_id_set"
 
 ---
 
-## Path A vs Path B
-
-Currently configured for **Path B** — uses moddeck's Kick app (`KICK_CLIENT_ID = 01KTFN1XEM335BE7QAKXD15G0H`). The consent screen says "Moddeck wants access" even though the user clicked Login on KEKWClips. Functional, but confusing branding.
-
-**To migrate to Path A** (separate KEKWClips Kick app):
-1. Register a new app at dev.kick.com named "KEKWClips" with the same Redirect URI
-2. Swap `KICK_CLIENT_ID` in `wrangler.toml` to the new app's Client ID
-3. `wrangler secret put KICK_CLIENT_SECRET` with the new app's secret
-4. `wrangler deploy`
-
-Existing logged-in users would need to re-authorize once. Token storage uses its own KV namespace (separate from moddeck), so nothing breaks on moddeck's side.
-
----
 
 ## Local dev
 
