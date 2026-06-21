@@ -1,0 +1,11 @@
+{
+  "name": "kekw-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Worker for KEKWClips — CORS proxy for Kick channel info + optional Login-with-Kick OAuth for cleaner AUTO-CLIP UX.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  }
+}
